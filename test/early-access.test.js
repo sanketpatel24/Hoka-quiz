@@ -99,13 +99,17 @@ test('rejects a screenshot over 2 MB', async () => {
   assert.deepEqual(errors, { yearly_distance_screenshot: 'too_large' });
 });
 
-test('builds the ticket from the first letter of the first name and the last five digits of the customer ID', () => {
+test('builds the ticket from the first letter of the first name, last name or email and the last five digits of the customer ID', () => {
   const pattern = new RegExp(TICKET_NUMBER_REGEX);
   const cases = [
     [{ customerId: '7712345678901', firstName: 'Asha', lastName: 'Rao' }, 'AIN-78901'],
     [{ customerId: '7712345678901', firstName: '  riya ', lastName: 'Shah' }, 'RIN-78901'],
     [{ customerId: '7712345678901', firstName: 'Élodie', lastName: null }, 'EIN-78901'],
     [{ customerId: '7712345678901', firstName: '李', lastName: 'Wong' }, 'WIN-78901'],
+    [{ customerId: '7712345678901', firstName: null, lastName: undefined, email: 'mira@example.com' }, 'MIN-78901'],
+    [{ customerId: '7712345678901', firstName: ' ', lastName: '', email: ' élan@example.com' }, 'EIN-78901'],
+    [{ customerId: '7712345678901', firstName: null, lastName: 'Rao', email: 'mira@example.com' }, 'RIN-78901'],
+    [{ customerId: '7712345678901', firstName: null, lastName: null, email: '9runner@example.com' }, 'IN-78901'],
     [{ customerId: '7712345678901', firstName: null, lastName: undefined }, 'IN-78901'],
     [{ customerId: '42', firstName: 'Dev', lastName: null }, 'DIN-00042'],
   ];

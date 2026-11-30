@@ -37,9 +37,10 @@ export function validForm({ withScreenshot = true } = {}) {
 }
 
 export const CUSTOMER_NAME = { firstName: 'Asha', lastName: 'Rao' };
+export const CUSTOMER_EMAIL = 'asha.rao@example.com';
 export const CUSTOMER_TICKET = 'AIN-78901';
 
-export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME } = {}) {
+export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME, email = CUSTOMER_EMAIL } = {}) {
   const calls = [];
   const original = globalThis.fetch;
 
@@ -53,7 +54,11 @@ export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME
       const { query, variables } = JSON.parse(init.body);
       if (query.includes('customer(id:')) {
         return Response.json({
-          data: { customer: knownCustomer ? { id: variables.id, ...customerName } : null },
+          data: {
+            customer: knownCustomer
+              ? { id: variables.id, ...customerName, defaultEmailAddress: email ? { emailAddress: email } : null }
+              : null,
+          },
         });
       }
       if (query.includes('stagedUploadsCreate')) {

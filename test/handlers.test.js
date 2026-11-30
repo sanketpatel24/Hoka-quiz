@@ -77,7 +77,7 @@ test('stores the ticket number, the three answers and the screenshot, then links
   assert.equal(upload.init.body.get('file').size, 12);
 });
 
-test('confirms the customer and reads their name, then creates the entry, then links it', async () => {
+test('confirms the customer and reads their name and email, then creates the entry, then links it', async () => {
   await post(validForm({ withScreenshot: false }));
   const order = shopify.graphqlBodies().map(({ query }) => {
     if (query.includes('customer(id:')) return 'customer';
@@ -86,17 +86,18 @@ test('confirms the customer and reads their name, then creates the entry, then l
     return 'other';
   });
   assert.deepEqual(order, ['customer', 'upsert', 'link']);
-  assert.match(graphqlCall('customer(id:').query, /firstName lastName/);
+  assert.match(graphqlCall('customer(id:').query, /firstName lastName defaultEmailAddress \{ emailAddress \}/);
   assert.deepEqual(graphqlCall('customer(id:').variables, { id: `gid://shopify/Customer/${CUSTOMER_ID}` });
 });
 
-test('takes the ticket letter from the last name, or leaves it out, when the first name is missing', async () => {
-  for (const [customerName, expected] of [
-    [{ firstName: null, lastName: 'rao' }, 'RIN-78901'],
-    [{ firstName: '', lastName: null }, 'IN-78901'],
+test('takes the ticket letter from the last name, then the email, or leaves it out, when the first name is missing', async () => {
+  for (const [customerName, email, expected] of [
+    [{ firstName: null, lastName: 'rao' }, 'asha.rao@example.com', 'RIN-78901'],
+    [{ firstName: '', lastName: null }, 'mira@example.com', 'MIN-78901'],
+    [{ firstName: '', lastName: null }, null, 'IN-78901'],
   ]) {
     shopify.restore();
-    shopify = stubShopify({ customerName });
+    shopify = stubShopify({ customerName, email });
 
     const response = await post(validForm({ withScreenshot: false }));
     const body = await response.json();
