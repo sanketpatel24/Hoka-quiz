@@ -4,6 +4,10 @@ export const CUSTOMER_ID = '7712345678901';
 export const ENTRY_ID = 'gid://shopify/Metaobject/777';
 export const STOREFRONT_ORIGIN = 'https://www.early-access-test.example';
 export const API_URL = 'https://metafields-api.test/api/early-access';
+export const PRODUCT_TITLE = 'Trinetra';
+export const OPENS = '10 Dec';
+export const SCREENSHOT_FILE_ID = 'gid://shopify/MediaImage/555';
+export const TICKET_FILE_ID = 'gid://shopify/MediaImage/666';
 
 const TEST_ENV = {
   SHOPIFY_STORE_DOMAIN: STORE_DOMAIN,
@@ -23,7 +27,7 @@ export function clearEnv() {
   for (const name of Object.keys(TEST_ENV)) delete process.env[name];
 }
 
-export function validForm({ withScreenshot = true } = {}) {
+export function validForm({ withScreenshot = true, withTicket = true } = {}) {
   const form = new FormData();
   form.set('customerId', CUSTOMER_ID);
   form.set('yearly_distance_km', '850.5');
@@ -32,6 +36,10 @@ export function validForm({ withScreenshot = true } = {}) {
   form.set('goal', 'half-marathon');
   if (withScreenshot) {
     form.set('yearly_distance_screenshot', new File([PNG_BYTES], 'my year.png', { type: 'image/png' }));
+  }
+  if (withTicket) {
+    form.set('productTitle', PRODUCT_TITLE);
+    form.set('opens', OPENS);
   }
   return form;
 }
@@ -62,14 +70,15 @@ export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME
         });
       }
       if (query.includes('stagedUploadsCreate')) {
+        const [{ filename }] = variables.input;
         return Response.json({
           data: {
             stagedUploadsCreate: {
               stagedTargets: [
                 {
                   url: 'https://uploads.test/upload',
-                  resourceUrl: 'https://uploads.test/resource/run.png',
-                  parameters: [{ name: 'key', value: 'tmp/run.png' }],
+                  resourceUrl: `https://uploads.test/resource/${filename}`,
+                  parameters: [{ name: 'key', value: `tmp/${filename}` }],
                 },
               ],
               userErrors: [],
@@ -78,9 +87,9 @@ export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME
         });
       }
       if (query.includes('fileCreate')) {
-        return Response.json({
-          data: { fileCreate: { files: [{ id: 'gid://shopify/MediaImage/555' }], userErrors: [] } },
-        });
+        const [{ originalSource }] = variables.files;
+        const id = originalSource.includes('early-access-ticket-') ? TICKET_FILE_ID : SCREENSHOT_FILE_ID;
+        return Response.json({ data: { fileCreate: { files: [{ id }], userErrors: [] } } });
       }
       if (query.includes('metaobjectUpsert')) {
         return Response.json({
@@ -95,6 +104,9 @@ export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME
       if (query.includes('metafieldsSet')) {
         return Response.json({ data: { metafieldsSet: { metafields: [], userErrors: [] } } });
       }
+      if (query.includes('tagsAdd')) {
+        return Response.json({ data: { tagsAdd: { node: { id: variables.id }, userErrors: [] } } });
+      }
     }
 
     return new Response('unexpected request', { status: 500 });
@@ -107,5 +119,10 @@ export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME
     },
     graphqlBodies: () =>
       calls.filter(({ url }) => url.endsWith('/graphql.json')).map(({ init }) => JSON.parse(init.body)),
+    uploadedFile: (prefix) =>
+      calls
+        .filter(({ url }) => url === 'https://uploads.test/upload')
+        .map(({ init }) => init.body.get('file'))
+        .find((file) => file.name.startsWith(prefix)),
   };
 }

@@ -6,7 +6,9 @@ Saves the answers a signed-in customer gives in the storefront Early Access quiz
 2. Which surface do you run on? Pick all that apply.
 3. What are you running towards? Pick one.
 
-When the shopper presses Continue on question 3, the popup posts every answer once. The API creates a metaobject entry holding only those answers and a ticket number such as `AIN-78901` for the confirmation ticket (type `early_access_submission`), and sets that entry on the customer's `early_access.submission` metafield. Both names come from environment variables. The ticket number is built from the customer: the first letter of their first name (or of their last name or email when they have no first name), `IN-`, and the last five digits of their customer ID. Apart from that letter, nothing about the customer is stored.
+When the shopper presses Continue on question 3, the popup posts every answer once. The API creates a metaobject entry holding only those answers and a ticket number such as `AIN-78901` for the confirmation ticket (type `early_access_submission`), sets that entry on the customer's `early_access.submission` metafield, and adds the `early-access` tag to the customer. Both names come from environment variables; the tag is the constant `EARLY_ACCESS_TAG` in `lib/early-access-store.js`. The ticket number is built from the customer: the first letter of their first name (or of their last name or email when they have no first name), `IN-`, and the last five digits of their customer ID. Apart from that letter, nothing about the customer is stored.
+
+The API also draws the confirmation ticket from the Figma design (EA Sign-up / Pass) as a JPG and stores it on the same entry in `ticket_image`: the title of the product the theme sends with the quiz (the product picked in the customizer), the ticket number, and the opening date from the same section. Admin can then open every customer's ticket from Content > Metaobjects.
 
 ## How it works
 
@@ -14,6 +16,7 @@ When the shopper presses Continue on question 3, the popup posts every answer on
 Storefront popup (theme), Continue on question 3
   POST https://<deployment>/api/early-access
        multipart form: customerId (from KwikPass) + every answer
+                       + productTitle and opens (from the section settings)
         |
         v
 Worker  POST /api/early-access
@@ -23,13 +26,19 @@ Worker  POST /api/early-access
   4. customer(id): refuse an ID that is not a customer of the store,
      and read the customer's first name, last name and email
   5. ticket: <first letter of first name, last name or email>IN-<last 5 digits of the ID>
-  6. screenshot -> stagedUploadsCreate -> upload -> fileCreate (Shopify Files)
+  6. at the same time:
+     a. screenshot -> stagedUploadsCreate -> upload -> fileCreate (Shopify Files)
+     b. ticket image: productTitle, ticket number, opens -> SVG of the ticket -> JPG
+        -> stagedUploadsCreate -> upload -> fileCreate (Shopify Files)
   7. metaobjectUpsert: entry of type EARLY_ACCESS_METAOBJECT_TYPE,
-     handle customer-<id>, with the ticket, the three answers and the screenshot
-  8. metafieldsSet: customer EARLY_ACCESS_CUSTOMER_METAFIELD = that entry
+     handle customer-<id>, with the ticket number, the ticket image,
+     the three answers and the screenshot
+  8. at the same time:
+     a. metafieldsSet: customer EARLY_ACCESS_CUSTOMER_METAFIELD = that entry
+     b. tagsAdd: customer tag early-access (other tags are kept)
         |
         v
-JSON back to the popup: ticket number, saved answers
+JSON back to the popup: ticket number, saved answers, what was saved
 ```
 
 Why an API at all: the theme cannot create metaobjects or write customer metafields itself. Liquid customer forms have no metafield fields, and the Storefront API cannot write either. Writing needs the Admin API, and the Admin API token must never reach the browser.
@@ -48,7 +57,7 @@ In Shopify admin, open Settings > Apps and sales channels > Develop apps, create
 
   | Scope | Why |
   | --- | --- |
-  | `write_customers` | Set the `EARLY_ACCESS_CUSTOMER_METAFIELD` metafield on the customer |
+  | `write_customers` | Set the `EARLY_ACCESS_CUSTOMER_METAFIELD` metafield on the customer and add the `early-access` tag |
   | `write_files` | Upload the yearly total screenshot to Shopify Files |
   | `write_metaobjects` | Create and update the Early Access submission entries |
   | `write_metaobject_definitions` | Only for `npm run definitions` in step 3. Can be removed after setup, but add it back before running the script again. |
@@ -139,6 +148,7 @@ One entry per customer, handle `customer-<customer id>`, display name from `tick
 | Key | Type | Required | Validation | Content |
 | --- | --- | --- | --- | --- |
 | `ticket_number` | `single_line_text_field` | yes | regex `^[A-Z]?IN-[0-9]{5}$` | Ticket number on the confirmation ticket, for example `AIN-78901` |
+| `ticket_image` | `file_reference` | no | images only | JPG of the confirmation ticket (800 x 494, the Figma card at 2x) with the product title, ticket number and opening date, stored in Shopify Files |
 | `yearly_distance_km` | `number_decimal` | yes | 0 to 20000, up to 2 decimals | Question 1: total kilometres run this year, for example `850` or `1234.5` |
 | `yearly_distance_screenshot` | `file_reference` | no | images only | Question 1: screenshot of the year-to-date total, stored in Shopify Files |
 | `surfaces` | `list.single_line_text_field` | yes | | Question 2 answer handles, for example `["road","trail"]` |
@@ -175,8 +185,19 @@ Open the popup only for a signed-in customer. In the HOKA India theme that is th
 | `yearly_distance_screenshot` | no | Question 1: PNG or JPG file, up to 2 MB. The content is checked, not only the extension. |
 | `surfaces` | yes | Question 2: one or more answer handles, one field per checked box |
 | `goal` | yes | Question 3: one answer handle |
+| `productTitle` | no | Title of the product picked in the section settings, for example `{{ s.ea_product.title }}`, up to 255 characters. Printed as the large text on the ticket image exactly as sent. Without it the answers are still saved but no ticket image is made. |
+| `opens` | no | The opening date exactly as the section setting holds it, for example `10 Dec`, up to 24 characters. Printed in capitals under OPENS on the ticket image; without it the image has no OPENS column. |
 
 For question 1, `<input type="number" name="yearly_distance_km" min="0" max="20000" step="0.01" inputmode="decimal" required>` sends a value the API accepts and lets the browser catch most mistakes before the request.
+
+For the ticket image, put both section settings into the same form as hidden inputs. In `hoka-early-access.liquid` the section settings arrive as `s` (the `config` param); `ea_product` stands for the product picker setting id:
+
+```liquid
+{%- if s.ea_product != blank -%}
+  <input type="hidden" name="productTitle" value="{{ s.ea_product.title | escape }}">
+{%- endif -%}
+<input type="hidden" name="opens" value="{{ s.ea_pass_opens | escape }}">
+```
 
 Answer handles for the options in the Figma screens. The API accepts any valid handle, so these are the theme's choice; use them unless there is a reason not to, and keep them stable once customers have answered.
 
@@ -209,7 +230,7 @@ Do not set `Content-Type` yourself; the browser adds the multipart boundary. Wra
 
 | Status | Body | Show |
 | --- | --- | --- |
-| `200` | `{ ok: true, ticketNumber, answers, screenshotSaved }`, where `ticketNumber` is like `AIN-78901`, where `answers` is `{ yearly_distance_km, surfaces, goal }` and `yearly_distance_km` is a number | The ticket screen |
+| `200` | `{ ok: true, ticketNumber, answers, screenshotSaved, ticketImageSaved }`, where `ticketNumber` is like `AIN-78901`, where `answers` is `{ yearly_distance_km, surfaces, goal }` and `yearly_distance_km` is a number. `ticketImageSaved` is `false` when no ticket image could be made; the answers are saved either way. | The ticket screen |
 | `400` | `{ ok: false, code: 'invalid_answers', fields: { goal: 'required' } }` | The error next to each field in `fields` |
 | `401` | `{ ok: false, code: 'not_logged_in' }` | The sign-in prompt. `customerId` was missing, malformed, or not a customer of the store. |
 | `403` | `{ ok: false }`, no CORS headers | Nothing readable: the browser blocks the response. The page's origin is not in `SHOPIFY_STOREFRONT_ORIGIN`. |
@@ -218,7 +239,33 @@ Do not set `Content-Type` yourself; the browser adds the multipart boundary. Wra
 
 Field error codes are `required`, `invalid`, `unsupported_type` and `too_large`. They are codes, not sentences, so the theme maps each one to a translated string. Do not show the `error` text from the API to shoppers: it is English only and meant for developers.
 
-The ticket card takes the ticket number from the `200` response. The rest comes from the theme: the first name from `customer.first_name`, the opening date and the notification date from section settings.
+The ticket card on screen takes the ticket number from the `200` response and the product title and opening date from the same section settings the form sends, so the screen and the stored JPG match.
+
+### Ticket image
+
+`lib/ticket-image.js` builds the Figma card (node `EA Sign-up / Pass`, 400 x 247) as SVG and renders it at 2x with resvg, then encodes it as a JPG with jpeg-js:
+
+| Element | Source | Style |
+| --- | --- | --- |
+| FLY HUMAN FLY logo | `assets/ticket/fly-human-fly.png`, exported from Figma | 106 x 24 at the top left |
+| EARLY ACCESS TICKET | Fixed text from the design | The Future HOKA Medium 12, right aligned |
+| Product title (Trinetra in Figma) | The `productTitle` form field | The Future HOKA Black 32. A longer title shrinks to fit the card, down to 20; past that it is cut with an ellipsis. |
+| TICKET NO. / ticket number | The ticket number the API builds | Label The Future HOKA Mono 12 at 85%, value The Future HOKA Medium 16 |
+| OPENS / opening date | The `opens` form field | Same as the ticket number, right column |
+
+Background `#e1ff04` (HOKA citrus), text black. The JPG is uploaded as `early-access-ticket-<customer id>.jpg` with the alt text `Early Access ticket <number> for <product title>`.
+
+Making the image never blocks the submission. When `productTitle` is missing, the title or opening date has characters the ticket font cannot draw (the font covers Latin and Latin Extended-A; see below), or rendering or upload fails, the answers are still saved, `ticketImageSaved` is `false`, and the worker logs say why under `[ticket]`. The entry then keeps the ticket image from the previous submission, if there was one.
+
+The fonts are The Future HOKA Medium and Black and The Future HOKA Mono Regular from the theme's `assets/*.woff2`, converted to TTF (resvg cannot read WOFF2) and subset to Latin, Latin-1, Latin Extended-A, curly quotes, dashes, bullet, ellipsis and the trademark sign, with their family names restored:
+
+```bash
+pip install fonttools brotli
+pyftsubset TheFutureHOKA-Medium.woff2 --flavor= --output-file=TheFutureHOKA-Medium.ttf \
+  --unicodes="U+0020-007E,U+00A0-017F,U+2013-2014,U+2018-201F,U+2022,U+2026,U+2122" --layout-features=kern,liga
+```
+
+The worker cannot read files at run time, so `npm run ticket-assets` turns everything in `assets/ticket/` into base64 strings in `lib/ticket-assets.js`. Never edit that file by hand; change a source file, run the script, and commit both. If the font coverage changes, change `SUPPORTED_TEXT` in `lib/ticket-image.js` to match.
 
 ### Reading the answers in Liquid
 
@@ -232,6 +279,7 @@ If it is, turn on Storefronts access for `Early Access submission` in Settings >
 {%- assign submission = customer.metafields.early_access.submission.value -%}
 {%- if submission -%}
   {{ submission.ticket_number.value }}
+  {{ submission.ticket_image.value | image_url: width: 800 | image_tag }}
   {{ submission.yearly_distance_km.value }}
   {{ submission.goal.value }}
   {%- for surface in submission.surfaces.value -%}{{ surface }}{%- endfor -%}
@@ -246,6 +294,7 @@ If it is, turn on Storefronts access for `Early Access submission` in Settings >
 - The request cannot choose which entry gets updated: the entry handle is built from the customer ID.
 - The `200` response carries the ticket number, so whoever sends a known customer ID learns the first letter of that customer's first name, or of their last name or email when they have no first name. Nothing more of the name or email, and no phone or address, is ever returned.
 - Screenshot uploads are limited to PNG and JPG up to 2 MB, checked by file signature.
+- The ticket image prints the `productTitle` and `opens` text the form sends, so a script that posts for a known customer ID can put its own text (up to 255 and 24 characters, Latin letters only) on that customer's ticket image. It is escaped before drawing, so it cannot change the image beyond that text.
 - Metaobject entries are not readable from the storefront (storefront access `NONE`).
 - Errors returned to the browser are short and generic. Shopify responses and stack traces go to the function logs only (Vercel or Cloudflare Workers).
 - No secret value is ever rendered, returned or logged. `/api/test` reports `set`, `missing` or `invalid`.
@@ -257,7 +306,7 @@ npm test        # node:test suite, Shopify calls stubbed
 npm run check   # syntax check of every source file
 ```
 
-Node 24 on Vercel (`engines` in `package.json`). No runtime dependencies. Handlers use the Web `Request` and `Response` signature (`export default { fetch }`), so the tests call them directly without a server.
+Node 24 on Vercel (`engines` in `package.json`). Handlers use the Web `Request` and `Response` signature (`export default { fetch }`), so the tests call them directly without a server.
 
 | File | Responsibility |
 | --- | --- |
@@ -267,8 +316,21 @@ Node 24 on Vercel (`engines` in `package.json`). No runtime dependencies. Handle
 | `lib/early-access-store.js` | Metaobject and metafield schema, customer and name lookup, entry upsert, customer link |
 | `lib/files.js` | Screenshot upload to Shopify Files |
 | `lib/ticket-number.js` | Ticket number from the customer's name and ID |
+| `lib/ticket-image.js` | Draws the ticket from the Figma design and returns it as JPG bytes |
+| `lib/ticket-upload.js` | Product title lookup, ticket render and upload; never throws, so a ticket problem cannot block the answers |
+| `lib/ticket-assets.js` | Generated by `npm run ticket-assets` from `assets/ticket/`: fonts and logo as base64 |
+| `scripts/build-ticket-assets.js` | Writes `lib/ticket-assets.js` (`npm run ticket-assets`) |
 | `lib/definition-sync.js` | Plans the field changes that bring an existing metaobject definition in line with the registry |
 | `scripts/sync-definitions.js` | Creates or updates the metaobject and metafield definitions (`npm run definitions`) |
+
+### Dependencies
+
+| Package | What it does | Where | If removed |
+| --- | --- | --- | --- |
+| `@cf-wasm/resvg` | resvg (Rust SVG renderer) compiled to WebAssembly, with loaders for Cloudflare Workers (`workerd` export condition) and Node | `lib/ticket-image.js` | The worker no longer builds. Remove `lib/ticket-image.js`, `lib/ticket-upload.js` and the `saveTicketImage` call in `lib/early-access-store.js` with it. |
+| `jpeg-js` | Pure JavaScript JPEG encoder for the rendered pixels | `lib/ticket-image.js` | Same |
+
+Together they add about 0.9 MB gzipped to the worker (1.1 MB in total, under the 3 MB Workers Free limit). Rendering one ticket takes about 30 to 100 ms of CPU, more than the 10 ms a Workers Free request may use, so the worker needs the Workers Paid plan.
 
 `vercel.json` has a single rewrite from `/` to `/api` so the endpoint index renders at the root. File paths under `api/` are the router; do not add routing rewrites.
 
@@ -280,7 +342,11 @@ Node 24 on Vercel (`engines` in `package.json`). No runtime dependencies. Handle
 - Ticket numbers are not guaranteed unique. Two customers whose IDs end in the same five digits and whose names start with the same letter get the same ticket. Entries never clash, because each is keyed by its handle `customer-<id>`, but admin search by ticket can then return more than one entry. Raise `TICKET_DIGITS` in `lib/ticket-number.js` to make that rarer.
 - Shopify Files URLs are public. Anyone who has a screenshot URL can open it. If screenshots must stay private, store them somewhere access-controlled instead.
 - A new submission updates the customer's entry. A new screenshot replaces the `yearly_distance_screenshot` reference; a submission without one keeps the previous reference. `screenshotSaved` says whether a screenshot was uploaded in this request. Replaced screenshots stay in Shopify Files.
+- Every submission that makes a ticket image uploads a new JPG. The entry then points at the new one; earlier ticket images stay in Shopify Files until deleted there, like replaced screenshots.
+- The ticket labels (EARLY ACCESS TICKET, TICKET NO., OPENS) and the logo are fixed in `lib/ticket-image.js` and `assets/ticket/`, matching the Figma design, not the theme's pass settings. Changing them needs a code change and `npm run ticket-assets`.
+- A product title or opening date with characters outside the ticket font's coverage (Devanagari or emoji, for example) gets no ticket image rather than one with blank glyphs.
 - `GET /api/test` is public and makes one Admin API call per request, as the service contract requires. Put it behind Vercel Firewall rate limiting if it gets traffic.
+- Adding the tag is part of the save: when Shopify refuses it the response is `502` although the entry is already saved, and the popup asks the shopper to try again. Sending again is safe; the tag is only added once. The API never removes the tag, also not when an entry is deleted in admin.
 - An earlier version of this API wrote eight flat `early_access.*` customer metafields. If `npm run definitions` from that version ran on a store, those definitions are no longer written to and can be deleted in admin.
 - The ticket format with a leading letter needs the new `ticket_number` regex. Run `npm run definitions` and grant Name and Email access (step 1) before deploying this version; with the old regex `^IN-[0-9]{5}$` Shopify rejects every `AIN-...` value and submissions answer `502`.
 - The theme form and this API change together: a form from the old four-question popup has no `yearly_distance_km`, so it gets `400 invalid_answers`, and its old fields are ignored. Deploy order: `npm run definitions`, then the API, then the theme with the three-question popup, then optionally `npm run definitions -- --prune`.
@@ -297,3 +363,6 @@ Not confirmed against a live store yet:
 6. On a store that already has the old definition, `npm run definitions` adds the required `ticket_number` field and makes it the display name in one call. If Shopify refuses a new required field while entries exist, the whole update is rejected and nothing changes: delete the old test entries, or add the field as optional in admin, then run it again.
 7. With Name access granted (step 1), a submission from a customer with a first name answers `200` with that letter in front of `IN-`, and the entry's display name in admin matches it.
 8. With Email access granted (step 1), a submission from a customer with no first or last name answers `200` with the first letter of their email in front of `IN-`. If the function logs show "not approved to access" `defaultEmailAddress`, Email access is missing and every submission answers `502`.
+9. After a submission the customer page in admin shows the `early-access` tag next to the customer's other tags, and Customers > filter Tagged with `early-access` lists everyone who finished the quiz.
+10. With the theme sending `productTitle` and `opens`, a submission answers `200` with `ticketImageSaved: true`, and the entry's `Ticket image` in admin shows the product title, ticket number and opening date. With `ticketImageSaved: false`, the worker logs show the reason under `[ticket]`.
+11. The worker runs on Workers Paid. On Workers Free the render goes past the CPU limit, and Cloudflare can stop the request with error 1102, failing the whole submission.

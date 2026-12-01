@@ -10,8 +10,11 @@ import {
   CUSTOMER_ID,
   CUSTOMER_TICKET,
   ENTRY_ID,
+  PRODUCT_TITLE,
+  SCREENSHOT_FILE_ID,
   STORE_DOMAIN,
   STOREFRONT_ORIGIN,
+  TICKET_FILE_ID,
   clearEnv,
   setEnv,
   stubShopify,
@@ -40,7 +43,7 @@ const graphqlCall = (name) => shopify.graphqlBodies().find(({ query }) => query.
 const upsertFieldsByKey = () =>
   Object.fromEntries(graphqlCall('metaobjectUpsert').variables.metaobject.fields.map(({ key, value }) => [key, value]));
 
-test('stores the ticket number, the three answers and the screenshot, then links the entry', async () => {
+test('stores the ticket number, the ticket image, the three answers and the screenshot, then links the entry', async () => {
   const response = await post(validForm());
   const body = await response.json();
 
@@ -50,6 +53,7 @@ test('stores the ticket number, the three answers and the screenshot, then links
     ticketNumber: CUSTOMER_TICKET,
     answers: { yearly_distance_km: 850.5, surfaces: ['road', 'trail'], goal: 'half-marathon' },
     screenshotSaved: true,
+    ticketImageSaved: true,
   });
 
   const upsert = graphqlCall('metaobjectUpsert');
@@ -59,7 +63,8 @@ test('stores the ticket number, the three answers and the screenshot, then links
     yearly_distance_km: '850.5',
     surfaces: '["road","trail"]',
     goal: 'half-marathon',
-    yearly_distance_screenshot: 'gid://shopify/MediaImage/555',
+    yearly_distance_screenshot: SCREENSHOT_FILE_ID,
+    ticket_image: TICKET_FILE_ID,
   });
 
   assert.deepEqual(graphqlCall('metafieldsSet').variables.metafields, [
@@ -72,20 +77,98 @@ test('stores the ticket number, the three answers and the screenshot, then links
     },
   ]);
 
-  const upload = shopify.calls.find(({ url }) => url === 'https://uploads.test/upload');
-  assert.equal(upload.init.body.get('key'), 'tmp/run.png');
-  assert.equal(upload.init.body.get('file').size, 12);
+  const screenshot = shopify.uploadedFile('early-access-yearly-distance-');
+  assert.equal(screenshot.name, `early-access-yearly-distance-${CUSTOMER_ID}.png`);
+  assert.equal(screenshot.size, 12);
 });
 
-test('confirms the customer and reads their name and email, then creates the entry, then links it', async () => {
+test('adds the early-access tag to the customer', async () => {
+  const response = await post(validForm({ withScreenshot: false, withTicket: false }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(graphqlCall('tagsAdd').variables, {
+    id: `gid://shopify/Customer/${CUSTOMER_ID}`,
+    tags: ['early-access'],
+  });
+});
+
+test('answers 502 when the customer cannot be tagged, so the popup asks the shopper to try again', async () => {
+  const stubbed = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/graphql.json') && JSON.parse(init.body).query.includes('tagsAdd')) {
+      shopify.calls.push({ url: String(url), init });
+      return Response.json({
+        data: { tagsAdd: { node: null, userErrors: [{ field: ['id'], message: 'Customer does not exist' }] } },
+      });
+    }
+    return stubbed(url, init);
+  };
+
+  const response = await post(validForm({ withScreenshot: false, withTicket: false }));
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, error: 'Could not save your answers' });
+});
+
+test('renders the ticket as a JPG with the product title and stores it on the entry', async () => {
+  const response = await post(validForm({ withScreenshot: false }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.ticketImageSaved, true);
+
+  const staged = graphqlCall('stagedUploadsCreate').variables.input[0];
+  assert.equal(staged.filename, `early-access-ticket-${CUSTOMER_ID}.jpg`);
+  assert.equal(staged.mimeType, 'image/jpeg');
+  assert.equal(staged.resource, 'IMAGE');
+
+  const ticket = shopify.uploadedFile('early-access-ticket-');
+  assert.equal(ticket.type, 'image/jpeg');
+  const bytes = new Uint8Array(await ticket.arrayBuffer());
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+
+  const [file] = graphqlCall('fileCreate').variables.files;
+  assert.equal(file.alt, `Early Access ticket ${CUSTOMER_TICKET} for ${PRODUCT_TITLE}`);
+  assert.equal(upsertFieldsByKey().ticket_image, TICKET_FILE_ID);
+});
+
+test('saves the answers without a ticket image when the form sends no product title', async () => {
+  const response = await post(validForm({ withScreenshot: false, withTicket: false }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.ticketImageSaved, false);
+  assert.equal(graphqlCall('stagedUploadsCreate'), undefined);
+  assert.equal(Object.hasOwn(upsertFieldsByKey(), 'ticket_image'), false);
+});
+
+test('saves the answers without a ticket image when the title cannot be drawn', async () => {
+  for (const productTitle of ['त्रिनेत्र', 'Trinetra 🏃']) {
+    shopify.restore();
+    shopify = stubShopify();
+
+    const form = validForm({ withScreenshot: false });
+    form.set('productTitle', productTitle);
+    const response = await post(form);
+    const body = await response.json();
+
+    assert.equal(response.status, 200, productTitle);
+    assert.equal(body.ticketImageSaved, false);
+    assert.equal(graphqlCall('stagedUploadsCreate'), undefined);
+    assert.equal(Object.hasOwn(upsertFieldsByKey(), 'ticket_image'), false);
+  }
+});
+
+test('confirms the customer and reads their name and email, then creates the entry, then links and tags the customer', async () => {
   await post(validForm({ withScreenshot: false }));
   const order = shopify.graphqlBodies().map(({ query }) => {
     if (query.includes('customer(id:')) return 'customer';
+    if (query.includes('stagedUploadsCreate')) return 'stage';
+    if (query.includes('fileCreate')) return 'file';
     if (query.includes('metaobjectUpsert')) return 'upsert';
     if (query.includes('metafieldsSet')) return 'link';
+    if (query.includes('tagsAdd')) return 'tag';
     return 'other';
   });
-  assert.deepEqual(order, ['customer', 'upsert', 'link']);
+  assert.deepEqual(order, ['customer', 'stage', 'file', 'upsert', 'link', 'tag']);
   assert.match(graphqlCall('customer(id:').query, /firstName lastName defaultEmailAddress \{ emailAddress \}/);
   assert.deepEqual(graphqlCall('customer(id:').variables, { id: `gid://shopify/Customer/${CUSTOMER_ID}` });
 });
@@ -114,7 +197,7 @@ test('leaves the previous screenshot in place when no new one is sent', async ()
 
   assert.equal(response.status, 200);
   assert.equal(body.screenshotSaved, false);
-  assert.equal(shopify.calls.some(({ url }) => url.startsWith('https://uploads.test')), false);
+  assert.equal(shopify.uploadedFile('early-access-yearly-distance-'), undefined);
   assert.equal(Object.hasOwn(upsertFieldsByKey(), 'yearly_distance_screenshot'), false);
 });
 
@@ -141,6 +224,7 @@ test('answers 502 and does not link the customer when the entry is rejected', as
   assert.equal(response.status, 502);
   assert.deepEqual(body, { ok: false, error: 'Could not save your answers' });
   assert.equal(graphqlCall('metafieldsSet'), undefined);
+  assert.equal(graphqlCall('tagsAdd'), undefined);
 });
 
 test('writes to the metaobject type and customer metafield named in the environment', async () => {
@@ -235,6 +319,7 @@ test('asks the shopper to sign in and writes nothing when the customer does not 
   assert.equal(graphqlCall('stagedUploadsCreate'), undefined);
   assert.equal(graphqlCall('metaobjectUpsert'), undefined);
   assert.equal(graphqlCall('metafieldsSet'), undefined);
+  assert.equal(graphqlCall('tagsAdd'), undefined);
 });
 
 test('returns field errors for invalid answers without calling Shopify', async () => {

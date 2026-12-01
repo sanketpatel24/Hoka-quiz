@@ -10,6 +10,11 @@
     "dev": "npx wrangler dev --env-file .env.local",
     "test": "node --test test/*.test.js",
     "check": "node --check worker.js api/*.js lib/*.js scripts/*.js",
-    "definitions": "node --env-file=.env.local scripts/sync-definitions.js"
+    "definitions": "node --env-file=.env.local scripts/sync-definitions.js",
+    "ticket-assets": "node scripts/build-ticket-assets.js"
+  },
+  "dependencies": {
+    "@cf-wasm/resvg": "^0.4.0",
+    "jpeg-js": "^0.4.4"
   }
 }

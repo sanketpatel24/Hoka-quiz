@@ -1,4 +1,4 @@
-import { MAX_REQUEST_BYTES, parseSubmission, readCustomerId } from '../lib/early-access.js';
+import { MAX_REQUEST_BYTES, parseSubmission, readCustomerId, readTicketDetails } from '../lib/early-access.js';
 import { findCustomer, saveSubmission } from '../lib/early-access-store.js';
 import { envStatus, readCustomerMetafield, readMetaobjectType, readStorefrontOrigins } from '../lib/env.js';
 import { fail, json, methodGate, withStorefrontCors } from '../lib/http.js';
@@ -46,7 +46,14 @@ async function submit(request, target) {
     if (!customer) {
       return fail(401, SIGN_IN_MESSAGE, `unknown customer ${customerId}`, { code: 'not_logged_in' });
     }
-    const result = await saveSubmission({ customerId, ticketNumber: customer.ticketNumber, answers, screenshot, target });
+    const result = await saveSubmission({
+      customerId,
+      ticketNumber: customer.ticketNumber,
+      answers,
+      screenshot,
+      ticket: readTicketDetails(formData),
+      target,
+    });
     return json(200, { ok: true, ...result });
   } catch (error) {
     return fail(502, 'Could not save your answers', error.userErrors ?? error);

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_SCREENSHOT_BYTES, MAX_YEARLY_DISTANCE_KM, parseSubmission } from '../lib/early-access.js';
+import { MAX_SCREENSHOT_BYTES, MAX_YEARLY_DISTANCE_KM, parseSubmission, readTicketDetails } from '../lib/early-access.js';
 import { TICKET_NUMBER_REGEX, ticketNumberFor } from '../lib/ticket-number.js';
-import { PNG_BYTES, validForm } from './helpers.js';
+import { OPENS, PNG_BYTES, PRODUCT_TITLE, validForm } from './helpers.js';
 
 test('parses a complete submission', async () => {
   const { answers, screenshot, errors } = await parseSubmission(validForm());
@@ -121,4 +121,25 @@ test('builds the ticket from the first letter of the first name, last name or em
 
 test('accepts tickets issued in the earlier random format', () => {
   assert.match('IN-48213', new RegExp(TICKET_NUMBER_REGEX));
+});
+
+test('reads the product title and the opening date for the ticket', () => {
+  assert.deepEqual(readTicketDetails(validForm()), { productTitle: PRODUCT_TITLE, opens: OPENS });
+
+  const form = new FormData();
+  form.set('productTitle', '  Mach X\n 3 ');
+  form.set('opens', '  10   Dec ');
+  assert.deepEqual(readTicketDetails(form), { productTitle: 'Mach X 3', opens: '10 Dec' });
+});
+
+test('drops a blank or too long product title and opening date', () => {
+  const form = new FormData();
+  form.set('productTitle', 'x'.repeat(256));
+  form.set('opens', 'x'.repeat(25));
+  assert.deepEqual(readTicketDetails(form), { productTitle: null, opens: null });
+  assert.deepEqual(readTicketDetails(new FormData()), { productTitle: null, opens: null });
+
+  form.set('productTitle', '   ');
+  form.set('opens', '');
+  assert.deepEqual(readTicketDetails(form), { productTitle: null, opens: null });
 });
