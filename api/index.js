@@ -13,6 +13,13 @@ const ENDPOINTS = [
   },
   {
     method: 'GET',
+    path: '/api/early-access?customerId=',
+    auth: 'SHOPIFY_STOREFRONT_ORIGIN',
+    description:
+      "Called from the storefront popup before it opens, for a customer the theme cannot see in Liquid. Answers { ok: true, submitted } where submitted is true only when the customer has the early-access tag and a value in the EARLY_ACCESS_CUSTOMER_METAFIELD metafield, so the popup shows its final step instead of question 1. Reads only; writes nothing. Only browsers on a SHOPIFY_STOREFRONT_ORIGIN origin may call it.",
+  },
+  {
+    method: 'GET',
     path: '/api/test',
     auth: 'public',
     link: true,

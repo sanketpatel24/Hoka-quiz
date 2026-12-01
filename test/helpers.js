@@ -46,7 +46,13 @@ export const CUSTOMER_NAME = { firstName: 'Asha', lastName: 'Rao' };
 export const CUSTOMER_EMAIL = 'asha.rao@example.com';
 export const CUSTOMER_TICKET = 'AIN-78901';
 
-export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME, email = CUSTOMER_EMAIL } = {}) {
+export function stubShopify({
+  knownCustomer = true,
+  customerName = CUSTOMER_NAME,
+  email = CUSTOMER_EMAIL,
+  tags = [],
+  submission = null,
+} = {}) {
   const calls = [];
   const original = globalThis.fetch;
 
@@ -58,6 +64,13 @@ export function stubShopify({ knownCustomer = true, customerName = CUSTOMER_NAME
 
     if (target.endsWith('/graphql.json')) {
       const { query, variables } = JSON.parse(init.body);
+      if (query.includes('EarlyAccessCustomerStatus')) {
+        return Response.json({
+          data: {
+            customer: knownCustomer ? { id: variables.id, tags, metafield: submission ? { value: submission } : null } : null,
+          },
+        });
+      }
       if (query.includes('customer(id:')) {
         return Response.json({
           data: {

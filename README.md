@@ -234,6 +234,18 @@ Field error codes are `required`, `invalid`, `unsupported_type` and `too_large`.
 
 The ticket card on screen takes the ticket number from the `200` response and the release date from the same theme setting the form sends. The JPG prints the customer's name from their Shopify customer record.
 
+### Status check
+
+`GET https://<deployment>/api/early-access?customerId=<id>` from a page on a `SHOPIFY_STOREFRONT_ORIGIN` origin answers `{ ok: true, submitted }`. `submitted` is `true` only when the customer has the `early-access` tag **and** a value in the `EARLY_ACCESS_CUSTOMER_METAFIELD` metafield, so removing either one in admin lets that customer take the quiz again. The theme calls it before opening the popup for a shopper it cannot see in Liquid (signed in through KwikPass without a Shopify session), and shows the final step instead of question 1 when `submitted` is `true`. It reads one customer and writes nothing.
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| `200` | `{ ok: true, submitted }` | The answer |
+| `400` | `{ ok: false }` | `customerId` missing or malformed |
+| `403` | `{ ok: false }`, no CORS headers | The page's origin is not in `SHOPIFY_STOREFRONT_ORIGIN` |
+| `404` | `{ ok: false }` | Not a customer of the store |
+| `502`, `503` | `{ ok: false }` | Shopify failed or the deployment is not configured; the theme then shows question 1 |
+
 ### Ticket image
 
 `lib/ticket-image.js` builds the Figma card (node `EA Sign-up / Pass`, 400 x 247) as SVG and renders it at 2x with resvg, then encodes it as a JPG with jpeg-js:

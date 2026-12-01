@@ -348,9 +348,63 @@ test('answers 502 without leaking Shopify errors when the save fails', async () 
 });
 
 test('answers 405 with an Allow header for the wrong method', async () => {
-  const response = await earlyAccess.fetch(new Request(API_URL, { headers: FROM_STOREFRONT }));
+  const response = await earlyAccess.fetch(new Request(API_URL, { method: 'PUT', headers: FROM_STOREFRONT }));
   assert.equal(response.status, 405);
-  assert.equal(response.headers.get('allow'), 'POST, OPTIONS');
+  assert.equal(response.headers.get('allow'), 'GET, POST, OPTIONS');
+});
+
+const status = (customerId = CUSTOMER_ID, headers = FROM_STOREFRONT) => {
+  const url = new URL(API_URL);
+  if (customerId !== null) url.searchParams.set('customerId', customerId);
+  return earlyAccess.fetch(new Request(url, { headers }));
+};
+
+test('status is submitted only when the customer has both the early-access tag and the submission metafield', async () => {
+  const cases = [
+    { tags: ['vip', 'early-access'], submission: ENTRY_ID, submitted: true },
+    { tags: ['early-access'], submission: null, submitted: false },
+    { tags: [], submission: ENTRY_ID, submitted: false },
+    { tags: [], submission: null, submitted: false },
+  ];
+  for (const { tags, submission, submitted } of cases) {
+    shopify.restore();
+    shopify = stubShopify({ tags, submission });
+    const response = await status();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, submitted });
+    assert.equal(response.headers.get('access-control-allow-origin'), STOREFRONT_ORIGIN);
+  }
+});
+
+test('status reads the configured customer metafield and writes nothing', async () => {
+  shopify.restore();
+  shopify = stubShopify({ tags: ['early-access'], submission: ENTRY_ID });
+  await status();
+  const [call] = shopify.graphqlBodies();
+  assert.equal(shopify.graphqlBodies().length, 1);
+  assert.match(call.query, /EarlyAccessCustomerStatus/);
+  assert.deepEqual(call.variables, {
+    id: `gid://shopify/Customer/${CUSTOMER_ID}`,
+    namespace: 'early_access',
+    key: 'submission',
+  });
+});
+
+test('status answers 400 without calling Shopify when the customer id is missing or malformed', async () => {
+  for (const customerId of [null, '', 'abc', '0']) {
+    const response = await status(customerId);
+    assert.equal(response.status, 400, `customerId ${customerId}`);
+  }
+  assert.equal(shopify.calls.length, 0);
+});
+
+test('status answers 404 for an unknown customer and refuses another site', async () => {
+  shopify.restore();
+  shopify = stubShopify({ knownCustomer: false });
+  assert.equal((await status()).status, 404);
+  const foreign = await status(CUSTOMER_ID, { Origin: 'https://attacker.example' });
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.headers.get('access-control-allow-origin'), null);
 });
 
 test('health answers 200 with every secret missing', async () => {
@@ -422,6 +476,7 @@ test('index lists every endpoint and env name but never a value', async () => {
   assert.equal(response.status, 200);
   const expectedNames = [
     'POST /api/early-access',
+    'GET /api/early-access?customerId=',
     '/api/test',
     '/api/health',
     'SHOPIFY_STORE_DOMAIN',

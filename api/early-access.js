@@ -1,5 +1,5 @@
 import { MAX_REQUEST_BYTES, parseSubmission, readCustomerId, readReleaseDate } from '../lib/early-access.js';
-import { findCustomer, saveSubmission } from '../lib/early-access-store.js';
+import { findCustomer, readSubmissionStatus, saveSubmission } from '../lib/early-access-store.js';
 import { envStatus, readCustomerMetafield, readMetaobjectType, readStorefrontOrigins } from '../lib/env.js';
 import { fail, json, methodGate, withStorefrontCors } from '../lib/http.js';
 
@@ -60,8 +60,27 @@ async function submit(request, target) {
   }
 }
 
+async function status(request, target) {
+  const customerId = readCustomerId(new URL(request.url).searchParams);
+  if (!customerId) return fail(400, 'Send the customerId of a signed-in customer');
+
+  try {
+    const result = await readSubmissionStatus(customerId, target.customerMetafield);
+    if (!result) return fail(404, 'Customer not found', `unknown customer ${customerId}`);
+    return json(200, { ok: true, submitted: result.submitted });
+  } catch (error) {
+    return fail(502, 'Could not read the Early Access status', error.userErrors ?? error);
+  }
+}
+
+async function respond(request, target) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (request.method === 'GET') return status(request, target);
+  return submit(request, target);
+}
+
 async function handle(request) {
-  const blocked = methodGate(request, ['POST', 'OPTIONS']);
+  const blocked = methodGate(request, ['GET', 'POST', 'OPTIONS']);
   if (blocked) return blocked;
 
   let config;
@@ -76,9 +95,7 @@ async function handle(request) {
     return fail(403, 'Request must come from the store', `unexpected origin ${origin ?? '(none)'}`);
   }
 
-  const response =
-    request.method === 'OPTIONS' ? new Response(null, { status: 204 }) : await submit(request, config.target);
-  return withStorefrontCors(response, origin);
+  return withStorefrontCors(await respond(request, config.target), origin);
 }
 
 export default { fetch: handle };
