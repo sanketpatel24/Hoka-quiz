@@ -4,8 +4,7 @@ export const CUSTOMER_ID = '7712345678901';
 export const ENTRY_ID = 'gid://shopify/Metaobject/777';
 export const STOREFRONT_ORIGIN = 'https://www.early-access-test.example';
 export const API_URL = 'https://metafields-api.test/api/early-access';
-export const PRODUCT_TITLE = 'Trinetra';
-export const OPENS = '10 Dec';
+export const RELEASE_DATE = '15 DEC';
 export const SCREENSHOT_FILE_ID = 'gid://shopify/MediaImage/555';
 export const TICKET_FILE_ID = 'gid://shopify/MediaImage/666';
 
@@ -38,8 +37,7 @@ export function validForm({ withScreenshot = true, withTicket = true } = {}) {
     form.set('yearly_distance_screenshot', new File([PNG_BYTES], 'my year.png', { type: 'image/png' }));
   }
   if (withTicket) {
-    form.set('product_title', PRODUCT_TITLE);
-    form.set('release_date', OPENS);
+    form.set('release_date', RELEASE_DATE);
   }
   return form;
 }

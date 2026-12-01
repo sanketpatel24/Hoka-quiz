@@ -1,4 +1,4 @@
-import { MAX_REQUEST_BYTES, parseSubmission, readCustomerId, readTicketDetails } from '../lib/early-access.js';
+import { MAX_REQUEST_BYTES, parseSubmission, readCustomerId, readReleaseDate } from '../lib/early-access.js';
 import { findCustomer, saveSubmission } from '../lib/early-access-store.js';
 import { envStatus, readCustomerMetafield, readMetaobjectType, readStorefrontOrigins } from '../lib/env.js';
 import { fail, json, methodGate, withStorefrontCors } from '../lib/http.js';
@@ -48,10 +48,10 @@ async function submit(request, target) {
     }
     const result = await saveSubmission({
       customerId,
-      ticketNumber: customer.ticketNumber,
+      customer,
       answers,
       screenshot,
-      ticket: readTicketDetails(formData),
+      releaseDate: readReleaseDate(formData),
       target,
     });
     return json(200, { ok: true, ...result });

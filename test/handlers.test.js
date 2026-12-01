@@ -10,7 +10,6 @@ import {
   CUSTOMER_ID,
   CUSTOMER_TICKET,
   ENTRY_ID,
-  PRODUCT_TITLE,
   SCREENSHOT_FILE_ID,
   STORE_DOMAIN,
   STOREFRONT_ORIGIN,
@@ -108,7 +107,7 @@ test('answers 502 when the customer cannot be tagged, so the popup asks the shop
   assert.deepEqual(await response.json(), { ok: false, error: 'Could not save your answers' });
 });
 
-test('renders the ticket as a JPG with the product title and stores it on the entry', async () => {
+test('renders the ticket as a JPG and stores it on the entry', async () => {
   const response = await post(validForm({ withScreenshot: false }));
   const body = await response.json();
 
@@ -126,31 +125,33 @@ test('renders the ticket as a JPG with the product title and stores it on the en
   assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff]);
 
   const [file] = graphqlCall('fileCreate').variables.files;
-  assert.equal(file.alt, `Early Access ticket ${CUSTOMER_TICKET} for ${PRODUCT_TITLE}`);
+  assert.equal(file.alt, `Early Access ticket ${CUSTOMER_TICKET}`);
   assert.equal(upsertFieldsByKey().ticket_image, TICKET_FILE_ID);
 });
 
-test('saves the answers without a ticket image when the form sends no product title', async () => {
+test('still makes the ticket for a customer with no name or email and no release date', async () => {
+  shopify.restore();
+  shopify = stubShopify({ customerName: { firstName: null, lastName: null }, email: null });
+
   const response = await post(validForm({ withScreenshot: false, withTicket: false }));
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(body.ticketImageSaved, false);
-  assert.equal(graphqlCall('stagedUploadsCreate'), undefined);
-  assert.equal(Object.hasOwn(upsertFieldsByKey(), 'ticket_image'), false);
+  assert.equal(body.ticketImageSaved, true);
+  assert.equal(upsertFieldsByKey().ticket_image, TICKET_FILE_ID);
 });
 
-test('saves the answers without a ticket image when the title cannot be drawn', async () => {
-  for (const productTitle of ['त्रिनेत्र', 'Trinetra 🏃']) {
+test('saves the answers without a ticket image when the release date cannot be drawn', async () => {
+  for (const releaseDate of ['१५ दिसंबर', '15 DEC 🏃']) {
     shopify.restore();
     shopify = stubShopify();
 
     const form = validForm({ withScreenshot: false });
-    form.set('product_title', productTitle);
+    form.set('release_date', releaseDate);
     const response = await post(form);
     const body = await response.json();
 
-    assert.equal(response.status, 200, productTitle);
+    assert.equal(response.status, 200, releaseDate);
     assert.equal(body.ticketImageSaved, false);
     assert.equal(graphqlCall('stagedUploadsCreate'), undefined);
     assert.equal(Object.hasOwn(upsertFieldsByKey(), 'ticket_image'), false);
