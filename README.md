@@ -8,7 +8,7 @@ Saves the answers a signed-in customer gives in the storefront Early Access quiz
 
 When the shopper presses Continue on question 3, the popup posts every answer once. The API creates a metaobject entry holding only those answers and a ticket number such as `AIN-78901` for the confirmation ticket (type `early_access_submission`), sets that entry on the customer's `early_access.submission` metafield, and adds the `early-access` tag to the customer. Both names come from environment variables; the tag is the constant `EARLY_ACCESS_TAG` in `lib/early-access-store.js`. The ticket number is built from the customer: the first letter of their first name (or of their last name or email when they have no first name), `IN-`, and the last five digits of their customer ID. Apart from that letter, nothing about the customer is stored.
 
-The API also draws the confirmation ticket from the Figma design (EA Sign-up / Pass) as a JPG and stores it on the same entry in `ticket_image`: the title of the product the theme sends with the quiz (the product picked in the customizer), the ticket number, and the opening date from the same section. Admin can then open every customer's ticket from Content > Metaobjects.
+The API also draws the confirmation ticket from the Figma design (EA Sign-up / Pass) as a JPG and stores it on the same entry in `ticket_image`: the title of the product the theme recommends from the answers (Theme settings > Early access > Early access products), the ticket number, and the release date from Theme settings > Early access > Release date. Admin can then open every customer's ticket from Content > Metaobjects.
 
 ## How it works
 
@@ -16,7 +16,7 @@ The API also draws the confirmation ticket from the Figma design (EA Sign-up / P
 Storefront popup (theme), Continue on question 3
   POST https://<deployment>/api/early-access
        multipart form: customerId (from KwikPass) + every answer
-                       + productTitle and opens (from the section settings)
+                       + product_handle, product_title, release_date (theme settings)
         |
         v
 Worker  POST /api/early-access
@@ -28,7 +28,7 @@ Worker  POST /api/early-access
   5. ticket: <first letter of first name, last name or email>IN-<last 5 digits of the ID>
   6. at the same time:
      a. screenshot -> stagedUploadsCreate -> upload -> fileCreate (Shopify Files)
-     b. ticket image: productTitle, ticket number, opens -> SVG of the ticket -> JPG
+     b. ticket image: product_title, ticket number, release_date -> SVG -> JPG
         -> stagedUploadsCreate -> upload -> fileCreate (Shopify Files)
   7. metaobjectUpsert: entry of type EARLY_ACCESS_METAOBJECT_TYPE,
      handle customer-<id>, with the ticket number, the ticket image,
@@ -185,19 +185,13 @@ Open the popup only for a signed-in customer. In the HOKA India theme that is th
 | `yearly_distance_screenshot` | no | Question 1: PNG or JPG file, up to 2 MB. The content is checked, not only the extension. |
 | `surfaces` | yes | Question 2: one or more answer handles, one field per checked box |
 | `goal` | yes | Question 3: one answer handle |
-| `productTitle` | no | Title of the product picked in the section settings, for example `{{ s.ea_product.title }}`, up to 255 characters. Printed as the large text on the ticket image exactly as sent. Without it the answers are still saved but no ticket image is made. |
-| `opens` | no | The opening date exactly as the section setting holds it, for example `10 Dec`, up to 24 characters. Printed in capitals under OPENS on the ticket image; without it the image has no OPENS column. |
+| `product_title` | no | Title of the recommended product, up to 255 characters. Printed as the large text on the ticket image exactly as sent. Without it the answers are still saved but no ticket image is made. |
+| `release_date` | no | Theme settings > Early access > Release date as typed, for example `15 DEC`, up to 24 characters. Printed in capitals under OPENS on the ticket image; without it the image has no OPENS column. |
+| `product_handle` | no | Sent by the theme with `product_title`; the API does not use it. |
 
 For question 1, `<input type="number" name="yearly_distance_km" min="0" max="20000" step="0.01" inputmode="decimal" required>` sends a value the API accepts and lets the browser catch most mistakes before the request.
 
-For the ticket image, put both section settings into the same form as hidden inputs. In `hoka-early-access.liquid` the section settings arrive as `s` (the `config` param); `ea_product` stands for the product picker setting id:
-
-```liquid
-{%- if s.ea_product != blank -%}
-  <input type="hidden" name="productTitle" value="{{ s.ea_product.title | escape }}">
-{%- endif -%}
-<input type="hidden" name="opens" value="{{ s.ea_pass_opens | escape }}">
-```
+The HOKA India theme already adds `product_title` and `release_date` in `assets/hoka-early-access.js` (`#submit`): the product is the one Theme settings > Early access > Early access products recommends for the surface and goal answers.
 
 Answer handles for the options in the Figma screens. The API accepts any valid handle, so these are the theme's choice; use them unless there is a reason not to, and keep them stable once customers have answered.
 
@@ -239,7 +233,7 @@ Do not set `Content-Type` yourself; the browser adds the multipart boundary. Wra
 
 Field error codes are `required`, `invalid`, `unsupported_type` and `too_large`. They are codes, not sentences, so the theme maps each one to a translated string. Do not show the `error` text from the API to shoppers: it is English only and meant for developers.
 
-The ticket card on screen takes the ticket number from the `200` response and the product title and opening date from the same section settings the form sends, so the screen and the stored JPG match.
+The ticket card on screen takes the ticket number from the `200` response and the product title and release date from the same theme settings the form sends, so the screen and the stored JPG match.
 
 ### Ticket image
 
@@ -249,13 +243,13 @@ The ticket card on screen takes the ticket number from the `200` response and th
 | --- | --- | --- |
 | FLY HUMAN FLY logo | `assets/ticket/fly-human-fly.png`, exported from Figma | 106 x 24 at the top left |
 | EARLY ACCESS TICKET | Fixed text from the design | The Future HOKA Medium 12, right aligned |
-| Product title (Trinetra in Figma) | The `productTitle` form field | The Future HOKA Black 32. A longer title shrinks to fit the card, down to 20; past that it is cut with an ellipsis. |
+| Product title (Trinetra in Figma) | The `product_title` form field | The Future HOKA Black 32. A longer title shrinks to fit the card, down to 20; past that it is cut with an ellipsis. |
 | TICKET NO. / ticket number | The ticket number the API builds | Label The Future HOKA Mono 12 at 85%, value The Future HOKA Medium 16 |
-| OPENS / opening date | The `opens` form field | Same as the ticket number, right column |
+| OPENS / release date | The `release_date` form field | Same as the ticket number, right column |
 
 Background `#e1ff04` (HOKA citrus), text black. The JPG is uploaded as `early-access-ticket-<customer id>.jpg` with the alt text `Early Access ticket <number> for <product title>`.
 
-Making the image never blocks the submission. When `productTitle` is missing, the title or opening date has characters the ticket font cannot draw (the font covers Latin and Latin Extended-A; see below), or rendering or upload fails, the answers are still saved, `ticketImageSaved` is `false`, and the worker logs say why under `[ticket]`. The entry then keeps the ticket image from the previous submission, if there was one.
+Making the image never blocks the submission. When `product_title` is missing, the title or opening date has characters the ticket font cannot draw (the font covers Latin and Latin Extended-A; see below), or rendering or upload fails, the answers are still saved, `ticketImageSaved` is `false`, and the worker logs say why under `[ticket]`. The entry then keeps the ticket image from the previous submission, if there was one.
 
 The fonts are The Future HOKA Medium and Black and The Future HOKA Mono Regular from the theme's `assets/*.woff2`, converted to TTF (resvg cannot read WOFF2) and subset to Latin, Latin-1, Latin Extended-A, curly quotes, dashes, bullet, ellipsis and the trademark sign, with their family names restored:
 
@@ -294,7 +288,7 @@ If it is, turn on Storefronts access for `Early Access submission` in Settings >
 - The request cannot choose which entry gets updated: the entry handle is built from the customer ID.
 - The `200` response carries the ticket number, so whoever sends a known customer ID learns the first letter of that customer's first name, or of their last name or email when they have no first name. Nothing more of the name or email, and no phone or address, is ever returned.
 - Screenshot uploads are limited to PNG and JPG up to 2 MB, checked by file signature.
-- The ticket image prints the `productTitle` and `opens` text the form sends, so a script that posts for a known customer ID can put its own text (up to 255 and 24 characters, Latin letters only) on that customer's ticket image. It is escaped before drawing, so it cannot change the image beyond that text.
+- The ticket image prints the `product_title` and `release_date` text the form sends, so a script that posts for a known customer ID can put its own text (up to 255 and 24 characters, Latin letters only) on that customer's ticket image. It is escaped before drawing, so it cannot change the image beyond that text.
 - Metaobject entries are not readable from the storefront (storefront access `NONE`).
 - Errors returned to the browser are short and generic. Shopify responses and stack traces go to the function logs only (Vercel or Cloudflare Workers).
 - No secret value is ever rendered, returned or logged. `/api/test` reports `set`, `missing` or `invalid`.
@@ -364,5 +358,5 @@ Not confirmed against a live store yet:
 7. With Name access granted (step 1), a submission from a customer with a first name answers `200` with that letter in front of `IN-`, and the entry's display name in admin matches it.
 8. With Email access granted (step 1), a submission from a customer with no first or last name answers `200` with the first letter of their email in front of `IN-`. If the function logs show "not approved to access" `defaultEmailAddress`, Email access is missing and every submission answers `502`.
 9. After a submission the customer page in admin shows the `early-access` tag next to the customer's other tags, and Customers > filter Tagged with `early-access` lists everyone who finished the quiz.
-10. With the theme sending `productTitle` and `opens`, a submission answers `200` with `ticketImageSaved: true`, and the entry's `Ticket image` in admin shows the product title, ticket number and opening date. With `ticketImageSaved: false`, the worker logs show the reason under `[ticket]`.
+10. With the theme sending `product_title` and `release_date`, a submission answers `200` with `ticketImageSaved: true`, and the entry's `Ticket image` in admin shows the product title, ticket number and opening date. With `ticketImageSaved: false`, the worker logs show the reason under `[ticket]`.
 11. The worker runs on Workers Paid. On Workers Free the render goes past the CPU limit, and Cloudflare can stop the request with error 1102, failing the whole submission.

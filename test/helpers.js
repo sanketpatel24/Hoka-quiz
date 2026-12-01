@@ -38,8 +38,8 @@ export function validForm({ withScreenshot = true, withTicket = true } = {}) {
     form.set('yearly_distance_screenshot', new File([PNG_BYTES], 'my year.png', { type: 'image/png' }));
   }
   if (withTicket) {
-    form.set('productTitle', PRODUCT_TITLE);
-    form.set('opens', OPENS);
+    form.set('product_title', PRODUCT_TITLE);
+    form.set('release_date', OPENS);
   }
   return form;
 }

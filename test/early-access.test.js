@@ -127,19 +127,19 @@ test('reads the product title and the opening date for the ticket', () => {
   assert.deepEqual(readTicketDetails(validForm()), { productTitle: PRODUCT_TITLE, opens: OPENS });
 
   const form = new FormData();
-  form.set('productTitle', '  Mach X\n 3 ');
-  form.set('opens', '  10   Dec ');
+  form.set('product_title', '  Mach X\n 3 ');
+  form.set('release_date', '  10   Dec ');
   assert.deepEqual(readTicketDetails(form), { productTitle: 'Mach X 3', opens: '10 Dec' });
 });
 
 test('drops a blank or too long product title and opening date', () => {
   const form = new FormData();
-  form.set('productTitle', 'x'.repeat(256));
-  form.set('opens', 'x'.repeat(25));
+  form.set('product_title', 'x'.repeat(256));
+  form.set('release_date', 'x'.repeat(25));
   assert.deepEqual(readTicketDetails(form), { productTitle: null, opens: null });
   assert.deepEqual(readTicketDetails(new FormData()), { productTitle: null, opens: null });
 
-  form.set('productTitle', '   ');
-  form.set('opens', '');
+  form.set('product_title', '   ');
+  form.set('release_date', '');
   assert.deepEqual(readTicketDetails(form), { productTitle: null, opens: null });
 });

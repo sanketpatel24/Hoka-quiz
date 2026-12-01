@@ -146,7 +146,7 @@ test('saves the answers without a ticket image when the title cannot be drawn', 
     shopify = stubShopify();
 
     const form = validForm({ withScreenshot: false });
-    form.set('productTitle', productTitle);
+    form.set('product_title', productTitle);
     const response = await post(form);
     const body = await response.json();
 
