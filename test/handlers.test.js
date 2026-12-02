@@ -47,9 +47,11 @@ test('stores the ticket number, the ticket image, the three answers and the scre
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.deepEqual(body, {
+  assert.match(body.ticketImage, /^data:image\/jpeg;base64,\/9j\//);
+  assert.deepEqual({ ...body, ticketImage: undefined }, {
     ok: true,
     ticketNumber: CUSTOMER_TICKET,
+    ticketImage: undefined,
     answers: { yearly_distance_km: 850.5, surfaces: ['road', 'trail'], goal: 'half-marathon' },
     screenshotSaved: true,
     ticketImageSaved: true,
@@ -153,6 +155,7 @@ test('saves the answers without a ticket image when the release date cannot be d
 
     assert.equal(response.status, 200, releaseDate);
     assert.equal(body.ticketImageSaved, false);
+    assert.equal(body.ticketImage, null);
     assert.equal(graphqlCall('stagedUploadsCreate'), undefined);
     assert.equal(Object.hasOwn(upsertFieldsByKey(), 'ticket_image'), false);
   }

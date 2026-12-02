@@ -223,7 +223,7 @@ Do not set `Content-Type` yourself; the browser adds the multipart boundary. Wra
 
 | Status | Body | Show |
 | --- | --- | --- |
-| `200` | `{ ok: true, ticketNumber, answers, screenshotSaved, ticketImageSaved }`, where `ticketNumber` is like `AIN-78901`, where `answers` is `{ yearly_distance_km, surfaces, goal }` and `yearly_distance_km` is a number. `ticketImageSaved` is `false` when no ticket image could be made; the answers are saved either way. | The ticket screen |
+| `200` | `{ ok: true, ticketNumber, answers, screenshotSaved, ticketImageSaved, ticketImage }`, where `ticketNumber` is like `AIN-78901`, where `answers` is `{ yearly_distance_km, surfaces, goal }` and `yearly_distance_km` is a number. `ticketImage` is the ticket JPG as a `data:image/jpeg;base64,...` URL the popup shows on the success step (`<img src>`), or `null` when `ticketImageSaved` is `false`; a data URL because the Shopify Files URL is not ready right after upload. `ticketImageSaved` is `false` when no ticket image could be made; the answers are saved either way. | The ticket screen |
 | `400` | `{ ok: false, code: 'invalid_answers', fields: { goal: 'required' } }` | The error next to each field in `fields` |
 | `401` | `{ ok: false, code: 'not_logged_in' }` | The sign-in prompt. `customerId` was missing, malformed, or not a customer of the store. |
 | `403` | `{ ok: false }`, no CORS headers | Nothing readable: the browser blocks the response. The page's origin is not in `SHOPIFY_STOREFRONT_ORIGIN`. |
