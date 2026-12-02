@@ -285,6 +285,23 @@ test('accepts every configured storefront origin and the myshopify origin, and e
   }
 });
 
+test('accepts a configured theme dev server origin on 127.0.0.1 or localhost over http', async () => {
+  process.env.SHOPIFY_STOREFRONT_ORIGIN = `${STOREFRONT_ORIGIN}, http://127.0.0.1:9292, http://localhost:9292`;
+  for (const origin of ['http://127.0.0.1:9292', 'http://localhost:9292']) {
+    const response = await status(CUSTOMER_ID, { Origin: origin });
+    assert.equal(response.status, 200, `origin ${origin}`);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  }
+  const otherPort = await status(CUSTOMER_ID, { Origin: 'http://127.0.0.1:8080' });
+  assert.equal(otherPort.status, 403);
+});
+
+test('treats an http origin that is not 127.0.0.1 or localhost as invalid configuration', async () => {
+  process.env.SHOPIFY_STOREFRONT_ORIGIN = `${STOREFRONT_ORIGIN}, http://192.168.1.20:9292`;
+  const response = await status();
+  assert.equal(response.status, 503);
+});
+
 test('answers the CORS preflight for a storefront origin', async () => {
   const response = await earlyAccess.fetch(
     new Request(API_URL, {

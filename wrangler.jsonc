@@ -5,7 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "SHOPIFY_STORE_DOMAIN": "hoka-india.myshopify.com",
-    "SHOPIFY_STOREFRONT_ORIGIN": "https://in.hoka.com",
+    "SHOPIFY_STOREFRONT_ORIGIN": "https://in.hoka.com, http://127.0.0.1:9292",
     "EARLY_ACCESS_METAOBJECT_TYPE": "early_access_submission",
     "EARLY_ACCESS_CUSTOMER_METAFIELD": "early_access.submission"
   }

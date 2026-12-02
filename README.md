@@ -97,7 +97,7 @@ All five are required. A missing or malformed value makes the write endpoint ans
 | Variable | Example | Purpose |
 | --- | --- | --- |
 | `SHOPIFY_STORE_DOMAIN` | `store-name.myshopify.com` | The store the API writes to. Its `https` origin may always call the API. |
-| `SHOPIFY_STOREFRONT_ORIGIN` | `https://www.example.com` | Storefront origin the popup calls the API from; a bare host means `https`. Comma-separate several. Only these origins get CORS access; a request with any other `Origin`, or none, is refused with `403`. `https://<SHOPIFY_STORE_DOMAIN>` is always allowed. |
+| `SHOPIFY_STOREFRONT_ORIGIN` | `https://www.example.com` | Storefront origin the popup calls the API from; a bare host means `https`. Comma-separate several. Only `https` origins are accepted, plus `http://127.0.0.1` or `http://localhost` with a port so the `shopify theme dev` server (`http://127.0.0.1:9292`) can call the API; remove that entry to stop local testing against this deployment. Only these origins get CORS access; a request with any other `Origin`, or none, is refused with `403`. `https://<SHOPIFY_STORE_DOMAIN>` is always allowed. |
 | `SHOPIFY_ADMIN_TOKEN` | `shpat_...` | Admin API access token of the custom app installed on the store. Secret. |
 | `EARLY_ACCESS_METAOBJECT_TYPE` | `early_access_submission` | Metaobject type that holds the answers. |
 | `EARLY_ACCESS_CUSTOMER_METAFIELD` | `early_access.submission` | Customer metafield, as `namespace.key`, that points to the entry. |
@@ -236,7 +236,7 @@ The ticket card on screen takes the ticket number from the `200` response and th
 
 ### Status check
 
-`GET https://<deployment>/api/early-access?customerId=<id>` from a page on a `SHOPIFY_STOREFRONT_ORIGIN` origin answers `{ ok: true, submitted }`. `submitted` is `true` only when the customer has the `early-access` tag **and** a value in the `EARLY_ACCESS_CUSTOMER_METAFIELD` metafield, so removing either one in admin lets that customer take the quiz again. The theme calls it before opening the popup for a shopper it cannot see in Liquid (signed in through KwikPass without a Shopify session), and shows the final step instead of question 1 when `submitted` is `true`. It reads one customer and writes nothing.
+`GET https://<deployment>/api/early-access?customerId=<id>` from a page on a `SHOPIFY_STOREFRONT_ORIGIN` origin answers `{ ok: true, submitted, ticketNumber, ticketImage }`. `submitted` is `true` only when the customer has the `early-access` tag **and** a value in the `EARLY_ACCESS_CUSTOMER_METAFIELD` metafield, so removing either one in admin lets that customer take the quiz again. `ticketImage` is the Shopify CDN URL of the stored ticket JPG, or `null` while Shopify is still processing it. The theme calls it every time before opening the popup, and when `submitted` is `true` it shows the final step with the ticket from `ticketImage` instead of question 1. It reads one customer and writes nothing.
 
 | Status | Body | Meaning |
 | --- | --- | --- |
