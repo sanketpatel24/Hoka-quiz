@@ -7,7 +7,9 @@
     "node": "24.x"
   },
   "scripts": {
-    "dev": "npx wrangler dev --env-file .env.local",
+    "dev": "wrangler dev --env-file .env.local",
+    "deploy": "npm run check && npm test && wrangler deploy",
+    "rollback": "wrangler rollback",
     "test": "node --test test/*.test.js",
     "check": "node --check worker.js api/*.js lib/*.js scripts/*.js",
     "definitions": "node --env-file=.env.local scripts/sync-definitions.js",
@@ -16,5 +18,8 @@
   "dependencies": {
     "@cf-wasm/resvg": "^0.4.0",
     "jpeg-js": "^0.4.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
   }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_SCREENSHOT_BYTES, MAX_YEARLY_DISTANCE_KM, parseSubmission, readReleaseDate } from '../lib/early-access.js';
+import { MAX_SCREENSHOT_BYTES, parseSubmission, readReleaseDate } from '../lib/early-access.js';
 import { TICKET_NUMBER_REGEX, ticketNumberFor } from '../lib/ticket-number.js';
 import { PNG_BYTES, RELEASE_DATE, validForm } from './helpers.js';
 
@@ -41,8 +41,8 @@ test('rejects answers that are not handles', async () => {
   assert.deepEqual(errors, { goal: 'invalid', surfaces: 'invalid' });
 });
 
-test('accepts whole and decimal yearly kilometres from zero to the maximum', async () => {
-  const cases = [['0', 0], ['850', 850], ['0850', 850], ['1234.56', 1234.56], [String(MAX_YEARLY_DISTANCE_KM), MAX_YEARLY_DISTANCE_KM]];
+test('accepts whole and decimal yearly kilometres with no upper limit', async () => {
+  const cases = [['0', 0], ['850', 850], ['0850', 850], ['1234.56', 1234.56], ['123456', 123456], ['999999999999999', 999999999999999]];
   for (const [input, expected] of cases) {
     const form = validForm();
     form.set('yearly_distance_km', input);
@@ -52,8 +52,8 @@ test('accepts whole and decimal yearly kilometres from zero to the maximum', asy
   }
 });
 
-test('rejects yearly kilometres that are not a plain number in range', async () => {
-  const inputs = ['-5', '850 km', '1,234', '12.345', '1e3', '20000.01', '850.', '.5', 'NaN'];
+test('rejects yearly kilometres that are not a plain number', async () => {
+  const inputs = ['-5', '850 km', '1,234', '12.345', '1e3', '1000000000000000', '850.', '.5', 'NaN'];
   for (const input of inputs) {
     const form = validForm();
     form.set('yearly_distance_km', input);

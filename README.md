@@ -90,6 +90,8 @@ vercel --prod
 
 On Cloudflare Workers (`worker.js`, `wrangler.jsonc`), the four non-secret variables live under `vars` in `wrangler.jsonc`, so every deploy carries them. Add `SHOPIFY_ADMIN_TOKEN` as a secret, with `npx wrangler secret put <NAME>` or in the dashboard under the worker's Settings > Variables and Secrets with type Secret. Secrets survive deploys; a plain Text variable added in the dashboard is deleted by the next deploy from `wrangler.jsonc`.
 
+Wrangler is a dev dependency, so after `npm install` the Cloudflare commands are npm scripts. Log in once with `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN` in CI), then `npm run deploy` runs the syntax check and the tests and uploads the worker. `npm run rollback` returns to the previous version. `npm run dev` runs the worker locally with `.env.local`.
+
 Redeploy after changing any variable. Then put `https://<deployment>/api/early-access` into the theme under Theme settings > Early access > Early Access API endpoint.
 
 All five are required. A missing or malformed value makes the write endpoint answer `503` and `/api/test` name the variable.
@@ -149,7 +151,7 @@ One entry per customer, handle `customer-<customer id>`, display name from `tick
 | --- | --- | --- | --- | --- |
 | `ticket_number` | `single_line_text_field` | yes | regex `^[A-Z]?IN-[0-9]{5}$` | Ticket number on the confirmation ticket, for example `AIN-78901` |
 | `ticket_image` | `file_reference` | no | images only | JPG of the confirmation ticket (800 x 494, the Figma card at 2x) with the customer's name, ticket number and release date, stored in Shopify Files |
-| `yearly_distance_km` | `number_decimal` | yes | 0 to 20000, up to 2 decimals | Question 1: total kilometres run this year, for example `850` or `1234.5` |
+| `yearly_distance_km` | `number_decimal` | yes | from 0 with no upper limit, up to 2 decimals | Question 1: total kilometres run this year, for example `850` or `1234.5` |
 | `yearly_distance_screenshot` | `file_reference` | no | images only | Question 1: screenshot of the year-to-date total, stored in Shopify Files |
 | `surfaces` | `list.single_line_text_field` | yes | | Question 2 answer handles, for example `["road","trail"]` |
 | `goal` | `single_line_text_field` | yes | | Question 3 answer handle, for example `half-marathon` |
@@ -181,14 +183,14 @@ Open the popup only for a signed-in customer. In the HOKA India theme that is th
 | Field | Required | Value |
 | --- | --- | --- |
 | `customerId` | yes | The signed-in customer's numeric Shopify ID, the same value Notify Me sends |
-| `yearly_distance_km` | yes | Question 1: kilometres run this year, digits with an optional `.` and up to 2 decimals, from `0` to `20000`. No unit, spaces or thousands separators. |
+| `yearly_distance_km` | yes | Question 1: kilometres run this year, digits with an optional `.` and up to 2 decimals, from `0` with no upper limit (up to 15 digits before the `.`). No unit, spaces or thousands separators. |
 | `yearly_distance_screenshot` | no | Question 1: PNG or JPG file, up to 2 MB. The content is checked, not only the extension. |
 | `surfaces` | yes | Question 2: one or more answer handles, one field per checked box |
 | `goal` | yes | Question 3: one answer handle |
 | `release_date` | no | Theme settings > Early access > Release date as typed, for example `15 DEC`, up to 24 characters. Printed in capitals under OPENS on the ticket image; without it the image has no OPENS column. |
 | `product_handle`, `product_title` | no | Sent by the theme; the API ignores both. The ticket shows the customer's name, not the product. |
 
-For question 1, `<input type="number" name="yearly_distance_km" min="0" max="20000" step="0.01" inputmode="decimal" required>` sends a value the API accepts and lets the browser catch most mistakes before the request.
+For question 1, `<input type="number" name="yearly_distance_km" min="0" step="0.01" inputmode="decimal" required>` sends a value the API accepts and lets the browser catch most mistakes before the request.
 
 The HOKA India theme already adds `release_date` in `assets/hoka-early-access.js` (`#submit`).
 
