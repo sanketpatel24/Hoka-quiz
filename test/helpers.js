@@ -16,6 +16,8 @@ const TEST_ENV = {
   EARLY_ACCESS_CUSTOMER_METAFIELD: 'early_access.submission',
 };
 
+export const STORED_TICKET_URL = 'https://cdn.test/early-access-ticket.jpg';
+export const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
 export const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 export function setEnv() {
@@ -52,6 +54,7 @@ export function stubShopify({
   email = CUSTOMER_EMAIL,
   tags = [],
   submission = null,
+  storedTicketUrl = null,
 } = {}) {
   const calls = [];
   const original = globalThis.fetch;
@@ -61,13 +64,28 @@ export function stubShopify({
     calls.push({ url: target, init });
 
     if (target === 'https://uploads.test/upload') return new Response(null, { status: 204 });
+    if (target === STORED_TICKET_URL) return new Response(JPEG_BYTES, { headers: { 'Content-Type': 'image/jpeg' } });
 
     if (target.endsWith('/graphql.json')) {
       const { query, variables } = JSON.parse(init.body);
       if (query.includes('EarlyAccessCustomerStatus')) {
         return Response.json({
           data: {
-            customer: knownCustomer ? { id: variables.id, tags, metafield: submission ? { value: submission } : null } : null,
+            customer: knownCustomer
+              ? {
+                  id: variables.id,
+                  tags,
+                  metafield: submission
+                    ? {
+                        value: submission,
+                        reference: {
+                          ticketNumber: { value: CUSTOMER_TICKET },
+                          ticketImage: storedTicketUrl ? { reference: { image: { url: storedTicketUrl } } } : null,
+                        },
+                      }
+                    : null,
+                }
+              : null,
           },
         });
       }

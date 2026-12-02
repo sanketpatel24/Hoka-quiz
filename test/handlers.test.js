@@ -9,6 +9,7 @@ import {
   API_URL,
   CUSTOMER_ID,
   CUSTOMER_TICKET,
+  STORED_TICKET_URL,
   ENTRY_ID,
   SCREENSHOT_FILE_ID,
   STORE_DOMAIN,
@@ -384,9 +385,33 @@ test('status is submitted only when the customer has both the early-access tag a
     shopify = stubShopify({ tags, submission });
     const response = await status();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, submitted });
+    assert.deepEqual(await response.json(), {
+      ok: true,
+      submitted,
+      ticketNumber: submission ? CUSTOMER_TICKET : null,
+      ticketImage: null,
+    });
     assert.equal(response.headers.get('access-control-allow-origin'), STOREFRONT_ORIGIN);
   }
+});
+
+test('status passes the stored ticket image URL, and the JPG itself when asked for image/jpeg', async () => {
+  shopify.restore();
+  shopify = stubShopify({ tags: ['early-access'], submission: ENTRY_ID, storedTicketUrl: STORED_TICKET_URL });
+
+  const asJson = await status();
+  assert.deepEqual(await asJson.json(), {
+    ok: true,
+    submitted: true,
+    ticketNumber: CUSTOMER_TICKET,
+    ticketImage: STORED_TICKET_URL,
+  });
+
+  const asImage = await status(CUSTOMER_ID, { ...FROM_STOREFRONT, Accept: 'image/jpeg' });
+  assert.equal(asImage.status, 200);
+  assert.equal(asImage.headers.get('content-type'), 'image/jpeg');
+  const bytes = new Uint8Array(await asImage.arrayBuffer());
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff]);
 });
 
 test('status reads the configured customer metafield and writes nothing', async () => {

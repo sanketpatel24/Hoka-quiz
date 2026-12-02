@@ -21,6 +21,20 @@ function wantsJpeg(request) {
   return (request.headers.get('accept') ?? '').toLowerCase().includes('image/jpeg');
 }
 
+async function fetchTicketJpeg(url) {
+  try {
+    const upstream = await fetch(url);
+    if (!upstream.ok) throw new Error(`ticket image fetch answered ${upstream.status}`);
+    return new Response(await upstream.arrayBuffer(), {
+      status: 200,
+      headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' },
+    });
+  } catch (error) {
+    console.error('[ticket] stored ticket image not read', error);
+    return null;
+  }
+}
+
 async function submit(request, target) {
   const contentLength = Number(request.headers.get('content-length') ?? 0);
   if (contentLength > MAX_REQUEST_BYTES) return fail(413, 'Upload is too large', null, { code: 'too_large' });
@@ -82,7 +96,12 @@ async function status(request, target) {
   try {
     const result = await readSubmissionStatus(customerId, target.customerMetafield);
     if (!result) return fail(404, 'Customer not found', `unknown customer ${customerId}`);
-    return json(200, { ok: true, submitted: result.submitted });
+    const { submitted, ticketNumber, ticketImageUrl } = result;
+    if (submitted && ticketImageUrl && wantsJpeg(request)) {
+      const jpeg = await fetchTicketJpeg(ticketImageUrl);
+      if (jpeg) return jpeg;
+    }
+    return json(200, { ok: true, submitted, ticketNumber, ticketImage: ticketImageUrl });
   } catch (error) {
     return fail(502, 'Could not read the Early Access status', error.userErrors ?? error);
   }
