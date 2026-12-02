@@ -17,6 +17,10 @@ function readConfig() {
   };
 }
 
+function wantsJpeg(request) {
+  return (request.headers.get('accept') ?? '').toLowerCase().includes('image/jpeg');
+}
+
 async function submit(request, target) {
   const contentLength = Number(request.headers.get('content-length') ?? 0);
   if (contentLength > MAX_REQUEST_BYTES) return fail(413, 'Upload is too large', null, { code: 'too_large' });
@@ -54,7 +58,18 @@ async function submit(request, target) {
       releaseDate: readReleaseDate(formData),
       target,
     });
-    return json(200, { ok: true, ...result });
+    const { ticketJpeg, ...summary } = result;
+    if (ticketJpeg && wantsJpeg(request)) {
+      return new Response(ticketJpeg, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/jpeg',
+          'Content-Disposition': `inline; filename="early-access-ticket-${customerId}.jpg"`,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+    return json(200, { ok: true, ...summary });
   } catch (error) {
     return fail(502, 'Could not save your answers', error.userErrors ?? error);
   }

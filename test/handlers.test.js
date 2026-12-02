@@ -131,6 +131,16 @@ test('renders the ticket as a JPG and stores it on the entry', async () => {
   assert.equal(upsertFieldsByKey().ticket_image, TICKET_FILE_ID);
 });
 
+test('answers with the ticket as a JPG when the request asks for image/jpeg', async () => {
+  const response = await post(validForm({ withScreenshot: false }), { ...FROM_STOREFRONT, Accept: 'image/jpeg' });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/jpeg');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  assert.equal(upsertFieldsByKey().ticket_image, TICKET_FILE_ID);
+});
+
 test('still makes the ticket for a customer with no name or email and no release date', async () => {
   shopify.restore();
   shopify = stubShopify({ customerName: { firstName: null, lastName: null }, email: null });
